@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Escenario 3 — El pensamiento de Orrego</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #0d0a12; overflow: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #game canvas { display: block; }
+
+    /* =========================================================================
+       HERRAMIENTA DE DIBUJO — toda construida con HTML/CSS (estilo madera)
+       ========================================================================= */
+    #tool {
+      position: fixed; inset: 0; z-index: 10; display: none;
+      align-items: center; justify-content: center; padding: clamp(6px, 2vmin, 20px);
+      background: linear-gradient(rgba(11,16,32,.55), rgba(11,16,32,.62)),
+                  url('/Escenario%203.png') center/cover no-repeat #14110c;
+    }
+    #tool.open { display: flex; }
+
+    /* --- Banco de trabajo (marco de madera) --- */
+    .bench {
+      display: flex; gap: clamp(8px, 1.4vmin, 16px);
+      width: min(1140px, 100%); height: min(840px, 100%);
+      padding: clamp(8px, 1.4vmin, 16px);
+      background:
+        repeating-linear-gradient(91deg, rgba(0,0,0,.06) 0 7px, rgba(255,255,255,.025) 7px 15px),
+        linear-gradient(180deg, #8a5630, #6e4220 55%, #5a3417);
+      border: clamp(7px, 1.2vmin, 11px) solid #3a2412;
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 3px #9a6a3c, inset 0 0 26px rgba(0,0,0,.55),
+                  0 20px 55px rgba(0,0,0,.6);
+    }
+
+    /* --- Zona del lienzo (centra el cuadrado del canvas) --- */
+    .stage {
+      flex: 1 1 auto; min-width: 0; min-height: 0;
+      background: #271708; border-radius: 10px; padding: clamp(6px, 1vmin, 12px);
+      box-shadow: inset 0 0 0 2px #1b1008, inset 0 0 14px rgba(0,0,0,.6);
+      display: flex; align-items: center; justify-content: center;
+    }
+    /* El lado del cuadrado lo fija game3.js (resize); aquí solo se centra y se
+       limita para que nunca desborde la zona. */
+    #board {
+      flex: 0 0 auto; max-width: 100%; max-height: 100%;
+      background: #fff; border-radius: 4px; display: block;
+      touch-action: none; cursor: crosshair;
+    }
+
+    /* --- Panel lateral --- */
+    .panel {
+      flex: 0 0 clamp(228px, 27vw, 300px); display: flex; flex-direction: column;
+      gap: 8px; overflow: hidden;
+      padding: clamp(8px, 1.2vmin, 14px);
+      background: linear-gradient(180deg, #7e4d29, #693f20);
+      border: 5px solid #3a2412; border-radius: 12px;
+      box-shadow: inset 0 0 0 2px #9a6a3c;
+    }
+    /* Las secciones pueden hacer scroll; el botón verde queda SIEMPRE fijo abajo */
+    .panel .scroll {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      /* padding lateral: deja sitio para que el marco de selección de los
+         colores de los extremos se vea COMPLETO (overflow-y oculta el x) */
+      padding: 5px 11px;
+      display: flex; flex-direction: column; gap: clamp(5px, .9vmin, 9px);
+    }
+    .panel .scroll::-webkit-scrollbar { width: 8px; }
+    .panel .scroll::-webkit-scrollbar-track { background: rgba(0,0,0,.2); border-radius: 4px; }
+    .panel .scroll::-webkit-scrollbar-thumb { background: #3a2412; border-radius: 4px; }
+    .emblem { display: block; width: 42px; height: 42px; margin: 0 auto;
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+    .emblem path { fill: #e7b54a; stroke: #3a2412; stroke-width: .6; }
+
+    .ribbon {
+      text-align: center; text-transform: uppercase; letter-spacing: 2px;
+      font-size: 12px; font-weight: 800; color: #f3e2c0;
+      background: linear-gradient(180deg, #7a3418, #5c2512);
+      border: 2px solid #3a2412; border-radius: 8px; padding: 5px 4px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 1px 2px rgba(0,0,0,.4);
+      text-shadow: 0 1px 1px rgba(0,0,0,.6);
+    }
+
+    /* --- Paleta --- */
+    .palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .swatch {
+      aspect-ratio: 1 / 1; border-radius: 8px; border: 2px solid rgba(0,0,0,.4); cursor: pointer;
+      box-shadow: inset 0 2px 3px rgba(255,255,255,.35), inset 0 -2px 4px rgba(0,0,0,.3);
+      transition: transform .05s;
+    }
+    .swatch:active { transform: scale(.92); }
+    .swatch.active {
+      outline: 3px solid #ffe08a; outline-offset: 2px;
+      box-shadow: 0 0 7px 1px #ffd45e, inset 0 2px 3px rgba(255,255,255,.35);
+    }
+
+    /* --- Botones de herramienta (cara cream con icono SVG, dibujado por código) --- */
+    .tools, .undoredo { display: flex; gap: 8px; justify-content: center; }
+    .toolbtn {
+      cursor: pointer; border: 2px solid #3a2412; border-radius: 10px; padding: 0;
+      background: linear-gradient(180deg, #efe0bd, #d8c096);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 2px 3px rgba(0,0,0,.45);
+      transition: transform .05s, box-shadow .1s;
+    }
+    .toolbtn:active { transform: translateY(1px); }
+    .tools .toolbtn { width: 56px; height: 56px; }
+    .undoredo .toolbtn { width: 74px; height: 50px; }
+    .toolbtn svg { width: 60%; height: 60%; display: block; fill: #3a2412; }
+    .toolbtn.active { outline: 3px solid #ffe08a; outline-offset: 2px;
+      box-shadow: 0 0 9px 1px #ffd45e, inset 0 2px 0 rgba(255,255,255,.5); }
+    .toolbtn[disabled] { opacity: .42; cursor: default; }
+
+    /* --- Grosor del pincel --- */
+    .thick { display: flex; gap: 8px; justify-content: center; }
+    .thick button {
+      flex: 1; max-width: 64px; height: 38px; cursor: pointer; border-radius: 9px;
+      border: 2px solid #3a2412; background: linear-gradient(180deg, #efe0bd, #d8c096);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 2px 3px rgba(0,0,0,.4);
+    }
+    .thick button:active { transform: translateY(1px); }
+    .thick button.active { outline: 3px solid #ffe08a; box-shadow: 0 0 10px 1px #ffd45e; }
+    .thick .dot { background: #2a1a0e; border-radius: 50%; display: block; }
+    .thick .d1 { width: 6px; height: 6px; }
+    .thick .d2 { width: 12px; height: 12px; }
+    .thick .d3 { width: 20px; height: 20px; }
+
+    /* --- Limpiar (claramente distinto del bote) --- */
+    .clearbtn {
+      cursor: pointer; font-size: 15px; font-weight: 700; color: #ffe9d2;
+      padding: 9px; border-radius: 10px; border: 2px solid #3a2412;
+      background: linear-gradient(180deg, #9a4a2c, #7c361d);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 3px rgba(0,0,0,.4);
+      text-shadow: 0 1px 1px rgba(0,0,0,.5);
+    }
+    .clearbtn:active { transform: translateY(1px); }
+
+    /* --- Enviar / Save (verde grande, siempre visible al pie del panel) --- */
+    .sendbtn {
+      flex: 0 0 auto; cursor: pointer; font-size: 21px; font-weight: 800; color: #fff;
+      padding: 14px 10px; border-radius: 12px; border: 3px solid #2c6a26;
+      background: linear-gradient(180deg, #66b85a, #3f8a37);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 6px rgba(0,0,0,.25),
+                  0 4px 8px rgba(0,0,0,.45);
+      text-shadow: 0 2px 2px rgba(0,0,0,.45); letter-spacing: .5px;
+    }
+    .sendbtn:active { transform: translateY(2px); box-shadow: inset 0 2px 6px rgba(0,0,0,.35); }
+    .sendbtn[disabled] { opacity: .6; cursor: default; }
+
+    /* --- Capa de avisos (toast / éxito / error) --- */
+    #fx { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+    #fx .toast {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(20,16,12,.94); color: #fff; border: 2px solid #ffd27a;
+      padding: 11px 20px; border-radius: 999px; font-size: 16px; font-weight: 700;
+      display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.5);
+    }
+    #fx .spin { width: 18px; height: 18px; border-radius: 50%;
+      border: 3px solid rgba(255,255,255,.35); border-top-color: #ffd27a;
+      animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #fx .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.66);
+      display: flex; align-items: center; justify-content: center; padding: 24px; pointer-events: auto; }
+    #fx .card { max-width: 460px; width: 100%; text-align: center;
+      background: linear-gradient(180deg, #3a2412, #2b1d14); border: 4px solid #ffd27a;
+      border-radius: 18px; padding: 30px 26px; box-shadow: 0 14px 44px rgba(0,0,0,.6); }
+    #fx .card.err { border-color: #ef9a9a; background: linear-gradient(180deg, #4a2020, #3a1c1c); }
+    #fx .card h2 { font-size: 26px; color: #ffd27a; margin-bottom: 12px; }
+    #fx .card.err h2 { color: #ffb3b3; }
+    #fx .card p { font-size: 17px; color: #fff; line-height: 1.5; margin-bottom: 6px; word-break: break-word; }
+    #fx .card .sub { font-size: 13px; color: #d7c8b4; margin-top: 14px; }
+    #fx .card .emoji { font-size: 44px; display: block; margin-bottom: 8px; }
+    #fx .card button { font-size: 17px; font-weight: 700; padding: 12px 22px; border-radius: 10px;
+      border: none; cursor: pointer; margin: 14px 5px 0; }
+    #fx .card button.primary { background: #ffd27a; color: #1c1410; }
+    #fx .card button.ghost { background: transparent; color: #fff; border: 2px solid rgba(255,255,255,.45); }
+
+    /* =========================================================================
+       MENTOR — Antenor con burbuja de consejo. Anclado ARRIBA-IZQUIERDA para no
+       tapar los controles (panel derecho / inferior) ni el grueso del lienzo.
+       La burbuja se muestra al abrir y se reduce sola (o al tocar a Antenor).
+       El contenedor no captura punteros (el lienzo sigue dibujable); solo la
+       figura y la burbuja lo hacen.
+       ========================================================================= */
+    #mentor {
+      position: absolute; top: clamp(6px, 1.6vmin, 18px); left: clamp(6px, 1.6vmin, 18px);
+      z-index: 16; display: none; align-items: flex-start; gap: 10px; pointer-events: none;
+    }
+    #tool.open #mentor.show { display: flex; }
+    #mentorFig {
+      pointer-events: auto; cursor: pointer; flex: 0 0 auto;
+      height: clamp(132px, 26vh, 230px); width: auto; display: block;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.55));
+      transition: height .35s ease;
+    }
+    #mentorBubble {
+      pointer-events: auto; position: relative; align-self: center;
+      max-width: clamp(180px, 52vw, 300px);
+      background: linear-gradient(180deg, #efe0bd, #d8c096);
+      color: #3a2412; border: 3px solid #3a2412; border-radius: 14px;
+      padding: 11px 14px; font-size: clamp(13px, 1.7vmin, 16px); line-height: 1.42;
+      font-weight: 600; font-style: italic;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 4px 10px rgba(0,0,0,.5);
+      transition: opacity .3s ease, transform .3s ease;
+    }
+    #mentorBubble .who {
+      display: block; font-weight: 800; font-style: normal; font-size: .8em;
+      letter-spacing: .5px; text-transform: uppercase; color: #7a3418; margin-bottom: 3px;
+    }
+    /* Pico de la burbuja apuntando hacia Antenor (a la izquierda) */
+    #mentorBubble::before, #mentorBubble::after {
+      content: ''; position: absolute; right: 100%; top: 50%; transform: translateY(-50%);
+      border: 11px solid transparent; border-right-color: #3a2412;
+    }
+    #mentorBubble::after { border-width: 8px; border-right-color: #e7d3a8; margin-right: -1px; }
+    /* Estado reducido: oculta la burbuja y achica a Antenor a un rincón */
+    #mentor.min #mentorFig { height: clamp(58px, 11vh, 92px); }
+    #mentor.min #mentorBubble {
+      opacity: 0; transform: scale(.85); pointer-events: none; visibility: hidden;
+    }
+    @media (max-aspect-ratio: 9/10), (max-width: 720px) {
+      #mentorFig { height: clamp(108px, 19vh, 178px); }
+      #mentorBubble { max-width: clamp(158px, 58vw, 258px); }
+    }
+
+    /* --- Disposición vertical en pantallas angostas / verticales --- */
+    @media (max-aspect-ratio: 9/10), (max-width: 720px) {
+      .bench { flex-direction: column; }
+      /* Lienzo CUADRADO a ANCHO COMPLETO: la zona del lienzo no se encoge, ocupa
+         todo el ancho como un cuadrado. El panel toma el espacio restante y, si
+         no cabe, hace scroll interno (el botón verde sigue fijo abajo). */
+      .stage { flex: 0 0 auto; width: 100%; aspect-ratio: 1 / 1; }
+      .panel { flex: 1 1 auto; min-height: 0; }
+      .palette { grid-template-columns: repeat(8, 1fr); }
+      .emblem { display: none; }
+      .ribbon { padding: 3px; }
+      .sendbtn { font-size: 19px; padding: 13px 10px; }
+    }
+
+    /* Bloqueo de orientación: pide jugar/dibujar en VERTICAL (solo móviles en horizontal) */
+    #orient-lock { display: none; }
+    #orient-lock .ico { font-size: 68px; line-height: 1; animation: ol-rot 1.8s ease-in-out infinite; }
+    #orient-lock .msg { font-size: clamp(18px, 5.5vw, 28px); font-weight: 800; max-width: 14em; line-height: 1.4; }
+    @keyframes ol-rot { 0%, 50% { transform: rotate(90deg); } 78%, 100% { transform: rotate(0deg); } }
+    @media (orientation: landscape) and (pointer: coarse) {
+      #orient-lock {
+        position: fixed; inset: 0; z-index: 99999;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 20px;
+        text-align: center; padding: 32px;
+        background: linear-gradient(180deg, #2b1d14, #14110c); color: #ffe9c2;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Guarda de secuencia: no se entra al Escenario 3 sin haber terminado el 2.
+       Si se accede directamente (o tras cerrar la pestaña), vuelve al menú. -->
+  <script>
+    if (sessionStorage.getItem('esc2done') !== '1') location.replace('/');
+  </script>
+  <div id="orient-lock" aria-hidden="true">
+    <div class="ico">📱</div>
+    <div class="msg">Gira tu teléfono a vertical para jugar</div>
+  </div>
+
+  <div id="game"></div>
+
+  <div id="tool" aria-hidden="true">
+    <div class="bench">
+      <div class="stage"><canvas id="board"></canvas></div>
+      <div class="panel">
+        <div class="scroll">
+          <svg class="emblem" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm5.5 11c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm-3-4c-.83 0-1.5-.67-1.5-1.5S13.67 6 14.5 6s1.5.67 1.5 1.5S15.33 9 14.5 9zM5 11.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S7.33 13 6.5 13 5 12.33 5 11.5zm6-4C11 8.33 10.33 9 9.5 9S8 8.33 8 7.5 8.67 6 9.5 6s1.5.67 1.5 1.5z"/></svg>
+
+          <div class="ribbon">Colores</div>
+          <div class="palette" id="palette"></div>
+
+          <div class="ribbon">Herramientas</div>
+          <div class="tools">
+            <button class="toolbtn brush" data-tool="brush" title="Pincel" aria-label="Pincel">
+              <svg viewBox="0 0 24 24"><path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z"/></svg>
+            </button>
+            <button class="toolbtn eraser" data-tool="eraser" title="Borrador" aria-label="Borrador">
+              <svg viewBox="0 0 24 24"><g transform="rotate(-45 12 12)"><rect x="3.5" y="8" width="17" height="8" rx="2.2"/><rect x="3.5" y="12.2" width="17" height="3.8" fill="#caa46a"/></g></svg>
+            </button>
+            <button class="toolbtn bucket" data-tool="bucket" title="Relleno (bote)" aria-label="Bote de relleno">
+              <svg viewBox="0 0 24 24"><path d="M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21z"/><path d="M19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5z"/></svg>
+            </button>
+          </div>
+          <div class="thick" id="thick">
+            <button data-size="0" title="Fino"><span class="dot d1"></span></button>
+            <button data-size="1" title="Medio"><span class="dot d2"></span></button>
+            <button data-size="2" title="Grueso"><span class="dot d3"></span></button>
+          </div>
+
+          <div class="ribbon">Deshacer</div>
+          <div class="undoredo">
+            <button class="toolbtn undo" id="undoBtn" title="Deshacer" aria-label="Deshacer">
+              <svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
+            </button>
+            <button class="toolbtn redo" id="redoBtn" title="Rehacer" aria-label="Rehacer">
+              <svg viewBox="0 0 24 24"><path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg>
+            </button>
+          </div>
+
+          <button class="clearbtn" id="clearBtn">🧹 Limpiar todo</button>
+        </div>
+        <button class="sendbtn"  id="sendBtn">Enviar / Save</button>
+      </div>
+    </div>
+
+    <!-- Mentor: Antenor con su consejo (se reduce solo; tocarlo lo vuelve a mostrar) -->
+    <div id="mentor" aria-hidden="true">
+      <img id="mentorFig" src="/assets_juego/personajes/antenor.png"
+           alt="Antenor Orrego" draggable="false" />
+      <div id="mentorBubble">
+        <span class="who">Antenor Orrego</span>
+        No olvides que tu expresión es simple vehículo de tu espíritu.
+      </div>
+    </div>
+
+    <div id="fx"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/audio.js"></script>
+  <script src="/guia.js"></script>
+  <script src="game3.js"></script>
+</body>
+</html>

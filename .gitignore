@@ -1,0 +1,15 @@
+# Carpeta clonada del repo (evitar repo dentro de repo)
+juego-orrego/
+
+# Claude/Gemini config
+.claude/
+
+# Videos de prueba (superan el límite de 100MB de GitHub)
+pruebas/
+
+# Archivos de sistema
+Thumbs.db
+.DS_Store
+
+# Node
+node_modules/

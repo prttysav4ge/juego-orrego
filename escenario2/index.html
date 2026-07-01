@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Escenario 2 — Montán</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0d0a12;
+      overflow: hidden;
+      font-family: system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* El lienzo llena toda la ventana (modo Scale.FIT de Phaser) */
+    #game {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+    }
+    canvas { display: block; }
+
+    /* Bloqueo de orientación: pide jugar en VERTICAL (solo móviles en horizontal) */
+    #orient-lock { display: none; }
+    #orient-lock .ico { font-size: 68px; line-height: 1; animation: ol-rot 1.8s ease-in-out infinite; }
+    #orient-lock .msg { font-size: clamp(18px, 5.5vw, 28px); font-weight: 800; max-width: 14em; line-height: 1.4;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    @keyframes ol-rot { 0%, 50% { transform: rotate(90deg); } 78%, 100% { transform: rotate(0deg); } }
+    @media (orientation: landscape) and (pointer: coarse) {
+      #orient-lock {
+        position: fixed; inset: 0; z-index: 99999;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 20px;
+        text-align: center; padding: 32px;
+        background: linear-gradient(180deg, #2b1d14, #14110c); color: #ffe9c2;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Guarda de secuencia: no se entra al Escenario 2 sin haber terminado el 1.
+       Si se accede directamente (o tras cerrar la pestaña), vuelve al menú. -->
+  <script>
+    if (sessionStorage.getItem('esc1done') !== '1') location.replace('/');
+  </script>
+  <div id="orient-lock" aria-hidden="true">
+    <div class="ico">📱</div>
+    <div class="msg">Gira tu teléfono a vertical para jugar</div>
+  </div>
+
+  <div id="game"></div>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <script src="/audio.js"></script>
+  <script src="/guia.js"></script>
+  <script src="game2.js"></script>
+</body>
+</html>

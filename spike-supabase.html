@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Spike Supabase — Dibujar y guardar</title>
+<style>
+  :root { font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; padding: 16px; background:#f4f1ea; color:#222; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.intro { font-size: 13px; color:#555; margin-top: 4px; }
+  .warn { background:#fff3cd; border:1px solid #e0c98a; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
+  canvas { border:2px solid #5c2e0e; border-radius:6px; background:#fff; touch-action:none; display:block; width:100%; max-width:500px; height:auto; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+  button { font-size:14px; padding:8px 14px; border-radius:6px; border:1px solid #999; background:#fff; cursor:pointer; }
+  button.primary { background:#2e7d32; color:#fff; border-color:#2e7d32; font-weight:bold; }
+  .swatch { width:26px; height:26px; border-radius:4px; border:2px solid rgba(0,0,0,.2); cursor:pointer; }
+  .swatch.active { outline:3px solid #2e7d32; }
+  select, input[type=range] { padding:4px; }
+  label { font-size:13px; }
+  #status { font-size:13px; white-space:pre-wrap; padding:10px; border-radius:8px; background:#fff; border:1px solid #ddd; min-height:18px; }
+  .ok { color:#2e7d32; } .err { color:#c0392b; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧪 Spike — Dibujar y guardar en Supabase</h1>
+  <p class="intro">Prueba del Paso 1: dibujar → Enviar → la imagen se guarda en Supabase en la carpeta de la misión.</p>
+
+  <div class="warn" id="cfgWarn">⚠️ Falta configurar. Abre este archivo en un editor y pega tu <b>SUPABASE_URL</b> y <b>SUPABASE_ANON_KEY</b> en la parte de arriba del &lt;script&gt;.</div>
+
+  <div class="row" id="palette"></div>
+  <canvas id="c" width="500" height="380"></canvas>
+
+  <div class="row">
+    <label>Grosor <input id="size" type="range" min="2" max="40" value="6"></label>
+    <button id="clear">Limpiar</button>
+  </div>
+
+  <div class="row">
+    <label>Misión
+      <select id="mission">
+        <option value="mision-1">Misión 1 — Pampa</option>
+        <option value="mision-2">Misión 2 — Ciudad</option>
+        <option value="mision-3">Misión 3 — Casa de Orrego</option>
+      </select>
+    </label>
+    <button class="primary" id="send">Enviar / Save</button>
+  </div>
+
+  <div id="status">Esperando configuración…</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // =================== PEGA AQUÍ TUS DATOS ===================
+  const SUPABASE_URL      = "https://wvoxgmnniksodcjdqfsb.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind2b3hnbW5uaWtzb2RjamRxZnNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0ODY3NDgsImV4cCI6MjA5NzA2Mjc0OH0.O3wDFmhAPJ7QUx8MDL73wZ5QE8u0tamiqw0MjsqaMGg";
+  const BUCKET            = "aportes";
+  // ===========================================================
+
+  const statusEl = document.getElementById('status');
+  const setStatus = (msg, cls) => { statusEl.textContent = msg; statusEl.className = cls || ''; };
+
+  let client = null;
+  const configured = SUPABASE_URL.startsWith('http') && SUPABASE_ANON_KEY.length > 20;
+  if (configured) {
+    client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.getElementById('cfgWarn').style.display = 'none';
+    setStatus('Listo. Dibuja algo, elige la misión y pulsa Enviar.');
+  }
+
+  // ----- Lienzo (mouse + táctil con pointer events) -----
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const clearCanvas = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); };
+  clearCanvas();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  let drawing = false, color = '#000000', size = 6;
+
+  const colors = ['#000000','#e53935','#1e88e5','#43a047','#fdd835','#8e24aa','#f4511e','#ffffff'];
+  const pal = document.getElementById('palette');
+  colors.forEach((col, i) => {
+    const s = document.createElement('div');
+    s.className = 'swatch' + (i === 0 ? ' active' : '');
+    s.style.background = col;
+    s.onclick = () => {
+      color = col;
+      document.querySelectorAll('.swatch').forEach(e => e.classList.remove('active'));
+      s.classList.add('active');
+    };
+    pal.appendChild(s);
+  });
+  document.getElementById('size').oninput = e => size = +e.target.value;
+  document.getElementById('clear').onclick = clearCanvas;
+
+  const pos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
+  };
+  canvas.addEventListener('pointerdown', e => { drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener('pointermove', e => { if (!drawing) return; const p = pos(e); ctx.strokeStyle = color; ctx.lineWidth = size; ctx.lineTo(p.x, p.y); ctx.stroke(); });
+  window.addEventListener('pointerup', () => drawing = false);
+
+  // ----- Enviar a Supabase -----
+  document.getElementById('send').onclick = () => {
+    if (!configured) { setStatus('Primero configura SUPABASE_URL y SUPABASE_ANON_KEY.', 'err'); return; }
+    setStatus('Subiendo…');
+    const mission = document.getElementById('mission').value;
+    canvas.toBlob(async (blob) => {
+      try {
+        const id = crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
+        const path = `${mission}/${id}.png`;
+        const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType: 'image/png' });
+        if (error) throw error;
+        setStatus('✅ Guardado en: ' + BUCKET + '/' + path + '\nRevísalo en Storage, en tu panel de Supabase.', 'ok');
+      } catch (err) {
+        setStatus('❌ Error: ' + (err.message || err) + '\nRevisa: que el bucket "' + BUCKET + '" exista, que tenga una policy de INSERT para el rol anon, y que tus claves estén bien.', 'err');
+      }
+    }, 'image/png');
+  };
+</script>
+</body>
+</html>
